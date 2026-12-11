@@ -26,11 +26,11 @@ jobs:
       - name: Generate Android project files
         run: flutter create --platforms=android --project-name=albaraa .
 
-      - name: Ensure Internet Permission
+      - name: Ensure Permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
-            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <application/' "$MANIFEST"
+            sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n    <application/' "$MANIFEST"
           fi
 
       - name: Get dependencies and build APK
