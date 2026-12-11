@@ -11,7 +11,7 @@ void main() {
 enum ResponseLengthMode { concise, balanced, detailed }
 
 class ChatMessage {
-  final String role; // 'user' or 'assistant'
+  final String role;
   final String text;
   final DateTime timestamp;
 
@@ -81,8 +81,8 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
   final FlutterTts _flutterTts = FlutterTts();
   final stt.SpeechToText _speechToText = stt.SpeechToText();
 
-  final List<ChatMessage> _messages = <ChatMessage>[];
-  final List<DailyTask> _tasks = <DailyTask>[
+  final List<ChatMessage> _messages = [];
+  final List<DailyTask> _tasks = [
     DailyTask(id: '1', title: 'مراجعة مهام اليوم مع البراء'),
     DailyTask(id: '2', title: 'تمرين قراءة ونطق باللغة الإنجليزية'),
   ];
@@ -95,7 +95,7 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
   bool _autoSpeakReplies = false;
   String _localeId = 'ar_YE';
 
-  final List> _sceneTemplates = >[
+  final _sceneTemplates = [
     {
       'title': 'ترتيب جدول اليوم',
       'subtitle': 'تقسيم المهام والأوقات بوضوح',
@@ -205,10 +205,8 @@ $taskSection
 ''';
   }
 
-  List> _buildConversationContents(
-    String latestUserPrompt,
-  ) {
-    final contents = >[];
+  List<dynamic> _buildConversationContents(String latestUserPrompt) {
+    final contents = <dynamic>[];
 
     final recentHistory = _messages.length > 10
         ? _messages.sublist(_messages.length - 10)
@@ -284,21 +282,23 @@ $taskSection
       );
 
       if (response.statusCode >= 200 && response.statusCode < 300) {
-        final decoded = jsonDecode(response.body) as Map<String, dynamic>;
-        final candidates = decoded['candidates'] as List<dynamic>? ?? [];
+        final decoded = jsonDecode(response.body);
+        final candidates = decoded['candidates'] ?? [];
         String replyText = 'لم أتمكن من استخراج نص من الرد.';
 
-        if (candidates.isNotEmpty) {
-          final first = candidates.first as Map<String, dynamic>;
-          final content = first['content'] as Map<String, dynamic>?;
-          final parts = content?['parts'] as List<dynamic>? ?? [];
-          final combined = parts
-              .map((p) => (p as Map<String, dynamic>)['text']?.toString() ?? '')
-              .where((t) => t.isNotEmpty)
-              .join('\n')
-              .trim();
-          if (combined.isNotEmpty) {
-            replyText = combined;
+        if (candidates is List && candidates.isNotEmpty) {
+          final first = candidates.first;
+          final content = first['content'];
+          final parts = content?['parts'] ?? [];
+          if (parts is List) {
+            final combined = parts
+                .map((p) => p['text']?.toString() ?? '')
+                .where((t) => t.isNotEmpty)
+                .join('\n')
+                .trim();
+            if (combined.isNotEmpty) {
+              replyText = combined;
+            }
           }
         }
 
@@ -320,10 +320,10 @@ $taskSection
       } else {
         String errDetail = 'رمز الحالة: ${response.statusCode}';
         try {
-          final errJson = jsonDecode(response.body) as Map<String, dynamic>;
-          final errObj = errJson['error'] as Map<String, dynamic>?;
+          final errJson = jsonDecode(response.body);
+          final errObj = errJson['error'];
           if (errObj?['message'] != null) {
-            errDetail = errObj!['message'].toString();
+            errDetail = errObj['message'].toString();
           }
         } catch (_) {}
 
