@@ -26,17 +26,39 @@ jobs:
       - name: Generate Android project files
         run: flutter create --platforms=android --project-name=albaraa .
 
-      - name: Ensure Permissions
+      - name: Configure lint and permissions
         run: |
           MANIFEST="android/app/src/main/AndroidManifest.xml"
           if ! grep -q "android.permission.INTERNET" "$MANIFEST"; then
             sed -i 's/<application/<uses-permission android:name="android.permission.INTERNET"\/>\n    <uses-permission android:name="android.permission.RECORD_AUDIO"\/>\n    <application/' "$MANIFEST"
           fi
 
+          GRADLE_FILE="android/app/build.gradle.kts"
+          if [ ! -f "$GRADLE_FILE" ]; then
+            GRADLE_FILE="android/app/build.gradle"
+          fi
+
+          cat << 'EOF' > /tmp/patch_lint.py
+          import pathlib, re, sys
+          p = pathlib.Path(sys.argv[1])
+          txt = p.read_text(encoding="utf-8")
+          if "abortOnError" not in txt:
+              if p.suffix == ".kts":
+                  block = "android {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n"
+              else:
+                  block = "android {\n    lint {\n        checkReleaseBuilds false\n        abortOnError false\n    }\n"
+              txt, _ = re.subn(r"android\s*\{", block, txt, count=1)
+              p.write_text(txt, encoding="utf-8")
+          EOF
+
+          if [ -f "$GRADLE_FILE" ]; then
+            python3 /tmp/patch_lint.py "$GRADLE_FILE"
+          fi
+
       - name: Get dependencies and build APK
         run: |
           flutter pub get
-          flutter build apk --release --no-lint
+          flutter build apk --release
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
