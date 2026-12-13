@@ -1494,4 +1494,336 @@ $taskSection
                                     : Colors.white.withOpacity(0.12),
                               ),
                             ),
-                   
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  tpl['title'] ?? '',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 13,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  tpl['subtitle'] ?? '',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Color(0xFF94A3B8),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Expanded(
+                  child: ListView.builder(
+                    controller: _scrollController,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    itemCount: _messages.length + (_isLoading ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (index == _messages.length) {
+                        return Align(
+                          alignment: Alignment.centerRight,
+                          child: Container(
+                            margin: const EdgeInsets.symmetric(vertical: 6),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withOpacity(0.07),
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF00E5FF),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Text(
+                                  _loadingLabel,
+                                  style: const TextStyle(fontSize: 13),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      }
+
+                      final msg = _messages[index];
+                      final isUser = msg.role == 'user';
+                      final imgBytes = _decodeBase64Safe(msg.imageBase64);
+
+                      return Align(
+                        alignment: isUser
+                            ? Alignment.centerLeft
+                            : Alignment.centerRight,
+                        child: Container(
+                          constraints: BoxConstraints(
+                            maxWidth: MediaQuery.of(context).size.width * 0.84,
+                          ),
+                          margin: const EdgeInsets.symmetric(vertical: 6),
+                          padding: const EdgeInsets.all(13),
+                          decoration: BoxDecoration(
+                            gradient: isUser
+                                ? const LinearGradient(
+                                    colors: [
+                                      Color(0xFF0284C7),
+                                      Color(0xFF0369A1),
+                                    ],
+                                  )
+                                : null,
+                            color: isUser
+                                ? null
+                                : Colors.white.withOpacity(0.08),
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isUser
+                                  ? const Color(0xFF38BDF8).withOpacity(0.4)
+                                  : Colors.white.withOpacity(0.1),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (msg.text.isNotEmpty)
+                                SelectableText(
+                                  msg.text,
+                                  style: const TextStyle(
+                                    fontSize: 14.5,
+                                    height: 1.45,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              if (imgBytes != null) ...[
+                                const SizedBox(height: 8),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Image.memory(
+                                    imgBytes,
+                                    fit: BoxFit.cover,
+                                  ),
+                                ),
+                              ],
+                              if (!isUser)
+                                Row(
+                                  mainAxisAlignment: MainAxisAlignment.end,
+                                  children: [
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'تحويل نقاط الرد إلى مهام يومية',
+                                      onPressed: () =>
+                                          _importLinesAsTasks(msg.text),
+                                      icon: const Icon(
+                                        Icons.playlist_add_check_rounded,
+                                        size: 19,
+                                        color: Color(0xFF38BDF8),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'نسخ مع توقيع التطبيق للمشاركة',
+                                      onPressed: () {
+                                        Clipboard.setData(
+                                          ClipboardData(
+                                            text:
+                                                '${msg.text}\n\n— بواسطة تطبيق البراء AI',
+                                          ),
+                                        );
+                                        _showSnack(
+                                          'تم نسخ الرد جاهزاً للمشاركة',
+                                        );
+                                      },
+                                      icon: const Icon(
+                                        Icons.share_outlined,
+                                        size: 17,
+                                        color: Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'نسخ النص فقط',
+                                      onPressed: () {
+                                        Clipboard.setData(
+                                          ClipboardData(text: msg.text),
+                                        );
+                                        _showSnack('تم نسخ الرد');
+                                      },
+                                      icon: const Icon(
+                                        Icons.copy_rounded,
+                                        size: 17,
+                                        color: Color(0xFF94A3B8),
+                                      ),
+                                    ),
+                                    IconButton(
+                                      visualDensity: VisualDensity.compact,
+                                      tooltip: 'قراءة صوتية',
+                                      onPressed: () => _speakText(msg.text),
+                                      icon: Icon(
+                                        _isSpeaking
+                                            ? Icons.stop_circle_outlined
+                                            : Icons.volume_up_outlined,
+                                        size: 19,
+                                        color: const Color(0xFF00E5FF),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                if (_pendingImageBase64 != null)
+                  Container(
+                    margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.memory(
+                            base64Decode(_pendingImageBase64!),
+                            width: 48,
+                            height: 48,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            'صورة مرفقة جاهزة للإرسال',
+                            style: TextStyle(fontSize: 12),
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () =>
+                              setState(() => _pendingImageBase64 = null),
+                        ),
+                      ],
+                    ),
+                  ),
+                Container(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF091224).withOpacity(0.95),
+                    border: Border(
+                      top: BorderSide(color: Colors.white.withOpacity(0.08)),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'إرفاق صورة لتحليلها',
+                        onPressed: () => _pickImage(ImageSource.gallery),
+                        icon: const Icon(
+                          Icons.add_photo_alternate_outlined,
+                          color: Color(0xFF38BDF8),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: _imageGenMode
+                            ? 'وضع رسم الصور مفعّل'
+                            : 'تفعيل رسم الصور',
+                        onPressed: () {
+                          setState(() {
+                            _imageGenMode = !_imageGenMode;
+                            if (_imageGenMode) _pendingImageBase64 = null;
+                          });
+                        },
+                        icon: Icon(
+                          Icons.palette_outlined,
+                          color: _imageGenMode
+                              ? const Color(0xFF00E5FF)
+                              : const Color(0xFF94A3B8),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'تحدث صوتياً',
+                        onPressed: _toggleListening,
+                        icon: Icon(
+                          _isListening ? Icons.mic_off : Icons.mic_none_rounded,
+                          color: _isListening
+                              ? Colors.redAccent
+                              : const Color(0xFF94A3B8),
+                        ),
+                      ),
+                      Expanded(
+                        child: TextField(
+                          controller: _promptController,
+                          minLines: 1,
+                          maxLines: 4,
+                          decoration: InputDecoration(
+                            hintText: _imageGenMode
+                                ? 'اكتب وصف الصورة التي تريد رسمها...'
+                                : 'اكتب طلبك (${_specialtyLabel(_specialty)})...',
+                            filled: true,
+                            fillColor: Colors.white.withOpacity(0.07),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(22),
+                              borderSide: BorderSide.none,
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
+                          ),
+                          onSubmitted: (_) => _sendMessage(),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Container(
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            colors: [Color(0xFF00E5FF), Color(0xFF0284C7)],
+                          ),
+                        ),
+                        child: IconButton(
+                          tooltip: 'إرسال',
+                          onPressed: _isLoading ? null : () => _sendMessage(),
+                          icon: const Icon(
+                            Icons.send_rounded,
+                            color: Color(0xFF050A14),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
