@@ -18,6 +18,15 @@ void main() {
 
 enum ResponseLengthMode { concise, balanced, detailed }
 
+enum AssistantSpecialty {
+  general,
+  emailWriter,
+  translator,
+  languageTutor,
+  summarizer,
+  contentCreator,
+}
+
 class ChatMessage {
   final String role;
   final String text;
@@ -115,12 +124,16 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
     'GEMINI_API_KEY',
     defaultValue: '',
   );
-  static const String _prefApiKey = 'baraa_api_key_v2';
-  static const String _prefMessages = 'baraa_messages_v2';
-  static const String _prefTasks = 'baraa_tasks_v2';
-  static const String _prefLocale = 'baraa_locale_v2';
-  static const String _prefAutoSpeak = 'baraa_autospeak_v2';
+  static const String _prefApiKey = 'baraa_api_key_v3';
+  static const String _prefMessages = 'baraa_messages_v3';
+  static const String _prefTasks = 'baraa_tasks_v3';
+  static const String _prefLocale = 'baraa_locale_v3';
+  static const String _prefAutoSpeak = 'baraa_autospeak_v3';
+  static const String _prefIsPro = 'baraa_is_pro_v3';
+  static const String _prefDailyCount = 'baraa_daily_count_v3';
+  static const String _prefDailyDate = 'baraa_daily_date_v3';
 
+  static const int _freeDailyLimit = 15;
   static const String _chatModel = 'gemini-3.5-flash-lite';
   static const String _imageModel = 'imagen-3.0-generate-002';
 
@@ -129,6 +142,7 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
   );
   final TextEditingController _promptController = TextEditingController();
   final TextEditingController _taskController = TextEditingController();
+  final TextEditingController _promoCodeController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
 
   final FlutterTts _flutterTts = FlutterTts();
@@ -142,6 +156,7 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
   ];
 
   ResponseLengthMode _lengthMode = ResponseLengthMode.balanced;
+  AssistantSpecialty _specialty = AssistantSpecialty.general;
   bool _isLoading = false;
   String _loadingLabel = 'البراء يفكر...';
   bool _isListening = false;
@@ -149,36 +164,65 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
   bool _isSpeaking = false;
   bool _autoSpeakReplies = false;
   bool _imageGenMode = false;
+  bool _isProUser = false;
+  int _usedTodayCount = 0;
   String _localeId = 'ar_YE';
   String? _pendingImageBase64;
 
   final _sceneTemplates = [
     {
+      'title': 'مساعد الإيميلات',
+      'subtitle': 'صياغة رسائل رسمية ومقنعة',
+      'specialty': 'emailWriter',
+      'isImage': 'false',
+      'prompt':
+          'اكتب لي إيميلاً احترافياً منظماً مع عنوان مقترح حول الموضوع التالي: ',
+    },
+    {
+      'title': 'مترجم فوري',
+      'subtitle': 'ترجمة طبيعية بين اللغات واللهجات',
+      'specialty': 'translator',
+      'isImage': 'false',
+      'prompt':
+          'ترجم النص التالي ترجمة فورية دقيقة وطبيعية مع الحفاظ على المعنى: ',
+    },
+    {
+      'title': 'مدرّس لغات',
+      'subtitle': 'تصحيح وتدريب عملي تفاعلي',
+      'specialty': 'languageTutor',
+      'isImage': 'false',
+      'prompt':
+          'صحح جملتي واشرح لي القاعدة ببساطة ثم اسألني سؤالاً تدريبياً قصيراً: ',
+    },
+    {
+      'title': 'خطة ومهام فورية',
+      'subtitle': 'تحويل أي فكرة إلى خطوات عملية',
+      'specialty': 'general',
+      'isImage': 'false',
+      'prompt':
+          'قسّم الهدف التالي إلى 5 مهام يومية واضحة وقابلة للتنفيذ فوراً: ',
+    },
+    {
       'title': 'رسم صورة بالخيال',
       'subtitle': 'توليد صورة فنية عالية الدقة',
+      'specialty': 'general',
       'isImage': 'true',
       'prompt': 'منظر طبيعي خيالي لجبال اليمن وقت الغروب مع أضواء ذهبية',
     },
     {
-      'title': 'تدريب لغة إنجليزية',
-      'subtitle': 'محادثة A2 وتصحيح النطق',
+      'title': 'تلخيص ذكي',
+      'subtitle': 'استخراج أهم النقاط بسرعة',
+      'specialty': 'summarizer',
       'isImage': 'false',
-      'prompt':
-          'ابدأ معي محادثة عملية باللغة الإنجليزية لمستوى A2 وصحح لي بلطف مع الترجمة العربية.',
+      'prompt': 'لخّص لي النص التالي في أهم النقاط العملية المختصرة: ',
     },
     {
-      'title': 'ترتيب جدول اليوم',
-      'subtitle': 'تنظيم ذكي للأولويات',
+      'title': 'صانع محتوى',
+      'subtitle': 'إعلانات ومنشورات جذابة',
+      'specialty': 'contentCreator',
       'isImage': 'false',
       'prompt':
-          'رتب لي جدولاً عملياً لليوم بناءً على مهامي الحالية مع نصائح لزيادة التركيز.',
-    },
-    {
-      'title': 'صياغة احترافية',
-      'subtitle': 'رسائل وسيرة ذاتية مقنعة',
-      'isImage': 'false',
-      'prompt':
-          'ساعدني في صياغة رسالة احترافية مقنعة تبرز سرعة التعلم والالتزام بالعمل: ',
+          'اكتب لي منشوراً تسويقياً جذاباً ومقنعاً يصلح للنشر على وسائل التواصل حول: ',
     },
   ];
 
@@ -189,14 +233,25 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
     _initVoice();
   }
 
+  String _todayKey() {
+    final now = DateTime.now();
+    return '${now.year}-${now.month}-${now.day}';
+  }
+
   Future<void> _loadAllPersistentData() async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final savedKey = prefs.getString(_prefApiKey)?.trim() ?? '';
       final savedLocale = prefs.getString(_prefLocale);
       final savedAutoSpeak = prefs.getBool(_prefAutoSpeak);
+      final savedPro = prefs.getBool(_prefIsPro) ?? false;
+      final savedDate = prefs.getString(_prefDailyDate) ?? '';
+      final savedCount = prefs.getInt(_prefDailyCount) ?? 0;
       final savedMessagesRaw = prefs.getString(_prefMessages);
       final savedTasksRaw = prefs.getString(_prefTasks);
+
+      final today = _todayKey();
+      final effectiveCount = (savedDate == today) ? savedCount : 0;
 
       if (!mounted) return;
       setState(() {
@@ -209,6 +264,9 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
         if (savedAutoSpeak != null) {
           _autoSpeakReplies = savedAutoSpeak;
         }
+        _isProUser = savedPro;
+        _usedTodayCount = effectiveCount;
+
         if (savedTasksRaw != null && savedTasksRaw.isNotEmpty) {
           final decodedTasks = jsonDecode(savedTasksRaw);
           if (decodedTasks is List) {
@@ -232,12 +290,16 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
             ChatMessage(
               role: 'assistant',
               text:
-                  'أهلاً بك في «البراء» المطور. أستطيع الآن فهم لهجتك، تذكر محادثاتنا ومهامك، تحليل صورك، وحتى رسم الصور لك!',
+                  'أهلاً بك في «البراء»! اختر وضع العمل المناسب (مساعد إيميلات، مترجم فوري، مدرّس لغات، خطة ومهام، أو رسم صور) وابدأ مباشرة.',
               timestamp: DateTime.now(),
             ),
           );
         }
       });
+      if (savedDate != today) {
+        await prefs.setString(_prefDailyDate, today);
+        await prefs.setInt(_prefDailyCount, 0);
+      }
       _scrollToBottom();
     } catch (_) {
       if (_messages.isEmpty && mounted) {
@@ -263,6 +325,9 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
       }
       await prefs.setString(_prefLocale, _localeId);
       await prefs.setBool(_prefAutoSpeak, _autoSpeakReplies);
+      await prefs.setBool(_prefIsPro, _isProUser);
+      await prefs.setString(_prefDailyDate, _todayKey());
+      await prefs.setInt(_prefDailyCount, _usedTodayCount);
 
       final tasksJson = jsonEncode(_tasks.map((t) => t.toJson()).toList());
       await prefs.setString(_prefTasks, tasksJson);
@@ -300,6 +365,7 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
     _apiKeyController.dispose();
     _promptController.dispose();
     _taskController.dispose();
+    _promoCodeController.dispose();
     _scrollController.dispose();
     _flutterTts.stop();
     _speechToText.stop();
@@ -310,6 +376,45 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
     final entered = _apiKeyController.text.trim();
     if (entered.isNotEmpty) return entered;
     return _defaultApiKey.trim();
+  }
+
+  int get _remainingFreeMessages {
+    final left = _freeDailyLimit - _usedTodayCount;
+    return left < 0 ? 0 : left;
+  }
+
+  String _specialtyLabel(AssistantSpecialty s) {
+    switch (s) {
+      case AssistantSpecialty.general:
+        return 'مساعد شامل';
+      case AssistantSpecialty.emailWriter:
+        return 'مساعد الإيميلات';
+      case AssistantSpecialty.translator:
+        return 'مترجم فوري';
+      case AssistantSpecialty.languageTutor:
+        return 'مدرّس لغات';
+      case AssistantSpecialty.summarizer:
+        return 'تلخيص ذكي';
+      case AssistantSpecialty.contentCreator:
+        return 'صانع محتوى';
+    }
+  }
+
+  String _specialtyInstruction() {
+    switch (_specialty) {
+      case AssistantSpecialty.general:
+        return 'أجب بذكاء ومرونة على أي طلب أو سؤال مع مراعاة سياق المحادثة.';
+      case AssistantSpecialty.emailWriter:
+        return 'أنت خبير صياغة رسائل البريد الإلكتروني: اكتب عنواناً واضحاً (Subject) ونص إيميل رسمياً ومرتباً وجاهزاً للإرسال مباشرة.';
+      case AssistantSpecialty.translator:
+        return 'أنت مترجم فوري محترف: ترجم النص المطلوب بدقة وطبيعية مع الحفاظ على روح المعنى واللهجة أو اللغة المستهدفة دون إطالة غير ضرورية.';
+      case AssistantSpecialty.languageTutor:
+        return 'أنت مدرّس لغات صبور وذكي: صحح أخطاء المستخدم بلطف، اشرح السبب ببساطة مع الترجمة العربية، واختم بتمرين أو سؤال قصير لتثبيت المعلومة.';
+      case AssistantSpecialty.summarizer:
+        return 'أنت خبير تلخيص: استخرج أهم الأفكار والخطوات العملية في نقاط واضحة ومرتبة وسريعة القراءة.';
+      case AssistantSpecialty.contentCreator:
+        return 'أنت خبير تسويق وصناعة محتوى: اكتب نصوصاً جذابة ومقنعة تناسب النشر على منصات التواصل مع دعوة واضحة لاتخاذ إجراء.';
+    }
   }
 
   String _lengthInstruction() {
@@ -337,8 +442,9 @@ class _BaraaHomeScreenState extends State<BaraaHomeScreen> {
 قواعد الذكاء والتفاعل:
 1. افهم سياق الحديث بدقة عالية واربط الأسئلة الجديدة بما سبق في المحادثة دون تكرار ممل.
 2. ادعم اللغة العربية الفصحى وجميع اللهجات العربية (اليمنية، الخليجية، الشامية، المصرية) وكذلك الإنجليزية بطبيعية تامة، وتكيّف مع أسلوب المستخدم ولهجته.
-3. إذا أرفق المستخدم صورة، حلل تفاصيلها بدقة وأجب عن سؤاله بوضوح.
-4. ${_lengthInstruction()}
+3. الوضع التخصصي الحالي: ${_specialtyInstruction()}
+4. إذا أرفق المستخدم صورة، حلل تفاصيلها بدقة وأجب عن سؤاله بوضوح.
+5. ${_lengthInstruction()}
 $taskSection
 ''';
   }
@@ -425,6 +531,11 @@ $taskSection
 
     if ((text.isEmpty && attachedImage == null) || _isLoading) return;
 
+    if (!_isProUser && _remainingFreeMessages <= 0) {
+      _openProUpgradeSheet();
+      return;
+    }
+
     final apiKey = _effectiveApiKey;
     if (apiKey.isEmpty) {
       _showSnack('يرجى إدخال مفتاح Gemini API من الإعدادات أولاً.');
@@ -437,6 +548,9 @@ $taskSection
 
     setState(() {
       _pendingImageBase64 = null;
+      if (!_isProUser) {
+        _usedTodayCount += 1;
+      }
       _messages.add(
         ChatMessage(
           role: 'user',
@@ -454,7 +568,7 @@ $taskSection
     await _savePersistentState();
 
     if (generateImage) {
-      await _generateImageWithImagen(text, apiKey);
+      await _generateImageWithFallback(text, apiKey);
       return;
     }
 
@@ -564,12 +678,13 @@ $taskSection
     }
   }
 
-  Future<void> _generateImageWithImagen(String prompt, String apiKey) async {
+  Future<void> _generateImageWithFallback(String prompt, String apiKey) async {
+    String lastError = '';
+
     try {
       final uri = Uri.parse(
         'https://generativelanguage.googleapis.com/v1beta/models/$_imageModel:predict?key=$apiKey',
       );
-
       final payload = {
         'instances': [
           {'prompt': prompt},
@@ -589,11 +704,9 @@ $taskSection
         final decoded = jsonDecode(response.body);
         final predictions = decoded['predictions'] ?? [];
         String? b64Image;
-
         if (predictions is List && predictions.isNotEmpty) {
           b64Image = predictions.first['bytesBase64Encoded']?.toString();
         }
-
         if (b64Image != null && b64Image.isNotEmpty) {
           if (mounted) {
             setState(() {
@@ -609,58 +722,113 @@ $taskSection
             });
           }
           await _savePersistentState();
-        } else {
+          if (mounted) setState(() => _isLoading = false);
+          _scrollToBottom();
+          return;
+        }
+      } else {
+        try {
+          final errJson = jsonDecode(response.body);
+          lastError = errJson['error']?['message']?.toString() ??
+              'رمز الحالة: ${response.statusCode}';
+        } catch (_) {
+          lastError = 'رمز الحالة: ${response.statusCode}';
+        }
+      }
+    } catch (e) {
+      lastError = '$e';
+    }
+
+    try {
+      final fallbackUri = Uri.parse(
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent?key=$apiKey',
+      );
+      final fallbackPayload = {
+        'contents': [
+          {
+            'role': 'user',
+            'parts': [
+              {'text': prompt},
+            ],
+          },
+        ],
+        'generationConfig': {
+          'responseModalities': ['IMAGE', 'TEXT'],
+        },
+      };
+
+      final fallbackResp = await http.post(
+        fallbackUri,
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode(fallbackPayload),
+      );
+
+      if (fallbackResp.statusCode >= 200 && fallbackResp.statusCode < 300) {
+        final decoded = jsonDecode(fallbackResp.body);
+        final candidates = decoded['candidates'] ?? [];
+        String? b64Image;
+        String caption = 'تم رسم الصورة بناءً على وصفك:';
+
+        if (candidates is List && candidates.isNotEmpty) {
+          final parts = candidates.first['content']?['parts'] ?? [];
+          if (parts is List) {
+            for (final part in parts) {
+              if (part is Map) {
+                if (part['text'] != null &&
+                    part['text'].toString().trim().isNotEmpty) {
+                  caption = part['text'].toString().trim();
+                }
+                final inline = part['inlineData'] ?? part['inline_data'];
+                if (inline is Map && inline['data'] != null) {
+                  b64Image = inline['data'].toString();
+                }
+              }
+            }
+          }
+        }
+
+        if (b64Image != null && b64Image.isNotEmpty) {
           if (mounted) {
             setState(() {
               _messages.add(
                 ChatMessage(
                   role: 'assistant',
-                  text: 'لم يتم إرجاع صورة من الخادم. جرب وصفاً آخر أوضح.',
+                  text: caption,
+                  imageBase64: b64Image,
+                  isGeneratedImage: true,
                   timestamp: DateTime.now(),
                 ),
               );
             });
           }
+          await _savePersistentState();
+          if (mounted) setState(() => _isLoading = false);
+          _scrollToBottom();
+          return;
         }
       } else {
-        String errDetail = 'رمز الحالة: ${response.statusCode}';
         try {
-          final errJson = jsonDecode(response.body);
-          if (errJson['error']?['message'] != null) {
-            errDetail = errJson['error']['message'].toString();
-          }
+          final errJson = jsonDecode(fallbackResp.body);
+          lastError = errJson['error']?['message']?.toString() ?? lastError;
         } catch (_) {}
-
-        if (mounted) {
-          setState(() {
-            _messages.add(
-              ChatMessage(
-                role: 'assistant',
-                text: 'تعذر توليد الصورة: $errDetail',
-                timestamp: DateTime.now(),
-              ),
-            );
-          });
-        }
       }
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _messages.add(
-            ChatMessage(
-              role: 'assistant',
-              text: 'حدث خطأ أثناء توليد الصورة: $e',
-              timestamp: DateTime.now(),
-            ),
-          );
-        });
-      }
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
-      _scrollToBottom();
+      lastError = '$e';
     }
+
+    if (mounted) {
+      setState(() {
+        _messages.add(
+          ChatMessage(
+            role: 'assistant',
+            text: 'تعذر توليد الصورة: $lastError',
+            timestamp: DateTime.now(),
+          ),
+        );
+        _isLoading = false;
+      });
+    }
+    _scrollToBottom();
   }
 
   Future<void> _toggleListening() async {
@@ -712,13 +880,41 @@ $taskSection
     await _flutterTts.speak(clean);
   }
 
+  Future<void> _importLinesAsTasks(String text) async {
+    final lines = text
+        .split('\n')
+        .map((l) => l.replaceAll(RegExp(r'^[\s\-\*•\d\.\)]+'), '').trim())
+        .where((l) => l.length > 3 && l.length < 110)
+        .take(5)
+        .toList();
+
+    if (lines.isEmpty) {
+      _showSnack('لم أجد نقاط مهام واضحة في هذا الرد.');
+      return;
+    }
+
+    setState(() {
+      for (final item in lines) {
+        _tasks.add(
+          DailyTask(
+            id: DateTime.now().microsecondsSinceEpoch.toString() +
+                item.hashCode.toString(),
+            title: item,
+          ),
+        );
+      }
+    });
+    await _savePersistentState();
+    _showSnack('تمت إضافة ${lines.length} مهام إلى جدولك اليومي!');
+  }
+
   Future<void> _clearSessionMemory() async {
     setState(() {
       _messages.clear();
       _messages.add(
         ChatMessage(
           role: 'assistant',
-          text: 'تم بدء محادثة جديدة مع الحفاظ على مفتاحك ومهامك.',
+          text: 'تم بدء محادثة جديدة مع الحفاظ على إعداداتك ومهامك.',
           timestamp: DateTime.now(),
         ),
       );
@@ -739,6 +935,102 @@ $taskSection
       _taskController.clear();
     });
     await _savePersistentState();
+  }
+
+  void _openProUpgradeSheet() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: const Color(0xFF0F172A),
+      builder: (ctx) {
+        return StatefulBuilder(
+          builder: (ctx, setModalState) {
+            return Padding(
+              padding: EdgeInsets.only(
+                left: 18,
+                right: 18,
+                top: 20,
+                bottom: MediaQuery.of(ctx).viewInsets.bottom + 20,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.workspace_premium_rounded,
+                        color: Color(0xFFFBBF24),
+                        size: 28,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        _isProUser
+                            ? 'عضوية البراء برو مفعّلة'
+                            : 'الترقية إلى البراء برو (Pro)',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  const Text(
+                    '• رسائل ومحادثات غير محدودة يومياً\n'
+                    '• تفعيل كافة الأوضاع الاحترافية (إيميلات، ترجمة، مدرّس لغات)\n'
+                    '• تحليل الصور وتوليدها بأولوية عالية\n'
+                    '• تجربة سريعة بدون قيود يومية',
+                    style: TextStyle(fontSize: 13.5, height: 1.6),
+                  ),
+                  const SizedBox(height: 14),
+                  if (!_isProUser) ...[
+                    TextField(
+                      controller: _promoCodeController,
+                      decoration: const InputDecoration(
+                        labelText: 'أدخل كود الاشتراك (للتجربة: BARAA-PRO)',
+                        border: OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton.icon(
+                      onPressed: () async {
+                        final code =
+                            _promoCodeController.text.trim().toUpperCase();
+                        if (code == 'BARAA-PRO' || code == 'BARAA2026') {
+                          setState(() => _isProUser = true);
+                          setModalState(() {});
+                          await _savePersistentState();
+                          if (!ctx.mounted) return;
+                          Navigator.of(ctx).pop();
+                          _showSnack('تم تفعيل باقة البراء برو بنجاح!');
+                        } else {
+                          _showSnack('كود الاشتراك غير صحيح.');
+                        }
+                      },
+                      icon: const Icon(Icons.verified_rounded),
+                      label: const Text('تفعيل الباقة الاحترافية'),
+                    ),
+                  ] else
+                    OutlinedButton(
+                      onPressed: () async {
+                        setState(() => _isProUser = false);
+                        setModalState(() {});
+                        await _savePersistentState();
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        _showSnack('تمت العودة إلى الباقة المجانية.');
+                      },
+                      child: const Text('العودة للباقة المجانية (للاختبار)'),
+                    ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
   }
 
   void _openTasksSheet() {
@@ -952,6 +1244,23 @@ $taskSection
     }
   }
 
+  AssistantSpecialty _parseSpecialty(String? name) {
+    switch (name) {
+      case 'emailWriter':
+        return AssistantSpecialty.emailWriter;
+      case 'translator':
+        return AssistantSpecialty.translator;
+      case 'languageTutor':
+        return AssistantSpecialty.languageTutor;
+      case 'summarizer':
+        return AssistantSpecialty.summarizer;
+      case 'contentCreator':
+        return AssistantSpecialty.contentCreator;
+      default:
+        return AssistantSpecialty.general;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final openTasksCount = _tasks.where((t) => !t.completed).length;
@@ -975,12 +1284,12 @@ $taskSection
             child: Column(
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 16, 6),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 14, 4),
                   child: Row(
                     children: [
                       Container(
-                        width: 40,
-                        height: 40,
+                        width: 38,
+                        height: 38,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           gradient: const LinearGradient(
@@ -996,29 +1305,44 @@ $taskSection
                         child: const Icon(
                           Icons.auto_awesome,
                           color: Color(0xFF050A14),
+                          size: 20,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      const Expanded(
+                      const SizedBox(width: 8),
+                      Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
+                            const Text(
                               'البراء | Baraa AI',
                               style: TextStyle(
-                                fontSize: 18,
+                                fontSize: 17,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
                               ),
                             ),
                             Text(
-                              'ذكاء اصطناعي متكامل • نصوص وصور وصوت',
+                              _isProUser
+                                  ? 'باقة PRO • غير محدود'
+                                  : 'الرصيد اليومي: $_remainingFreeMessages / $_freeDailyLimit',
                               style: TextStyle(
                                 fontSize: 11,
-                                color: Color(0xFF94A3B8),
+                                color: _isProUser
+                                    ? const Color(0xFFFBBF24)
+                                    : const Color(0xFF94A3B8),
                               ),
                             ),
                           ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'الترقية إلى Pro',
+                        onPressed: _openProUpgradeSheet,
+                        icon: Icon(
+                          Icons.workspace_premium_rounded,
+                          color: _isProUser
+                              ? const Color(0xFFFBBF24)
+                              : const Color(0xFF38BDF8),
                         ),
                       ),
                       IconButton(
@@ -1079,7 +1403,27 @@ $taskSection
                   scrollDirection: Axis.horizontal,
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 4,
+                    vertical: 2,
+                  ),
+                  child: Row(
+                    children: AssistantSpecialty.values.map((spec) {
+                      final selected = _specialty == spec;
+                      return Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: FilterChip(
+                          label: Text(_specialtyLabel(spec)),
+                          selected: selected,
+                          onSelected: (_) => setState(() => _specialty = spec),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                ),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
                   ),
                   child: Row(
                     children: [
@@ -1110,7 +1454,7 @@ $taskSection
                   ),
                 ),
                 SizedBox(
-                  height: 78,
+                  height: 76,
                   child: ListView.separated(
                     scrollDirection: Axis.horizontal,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -1124,6 +1468,10 @@ $taskSection
                         child: InkWell(
                           borderRadius: BorderRadius.circular(16),
                           onTap: () {
+                            setState(() {
+                              _specialty = _parseSpecialty(tpl['specialty']);
+                              _imageGenMode = isImg;
+                            });
                             final prompt = tpl['prompt'] ?? '';
                             if (prompt.endsWith(': ')) {
                               _promptController.text = prompt;
@@ -1145,306 +1493,4 @@ $taskSection
                                     ? const Color(0xFF00E5FF).withOpacity(0.5)
                                     : Colors.white.withOpacity(0.12),
                               ),
-                            ),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  tpl['title'] ?? '',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 13,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                                const SizedBox(height: 3),
-                                Text(
-                                  tpl['subtitle'] ?? '',
-                                  maxLines: 2,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    color: Color(0xFF94A3B8),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Expanded(
-                  child: ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    itemCount: _messages.length + (_isLoading ? 1 : 0),
-                    itemBuilder: (context, index) {
-                      if (index == _messages.length) {
-                        return Align(
-                          alignment: Alignment.centerRight,
-                          child: Container(
-                            margin: const EdgeInsets.symmetric(vertical: 6),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.07),
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const SizedBox(
-                                  width: 16,
-                                  height: 16,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    color: Color(0xFF00E5FF),
-                                  ),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(
-                                  _loadingLabel,
-                                  style: const TextStyle(fontSize: 13),
-                                ),
-                              ],
-                            ),
-                          ),
-                        );
-                      }
-
-                      final msg = _messages[index];
-                      final isUser = msg.role == 'user';
-                      final imgBytes = _decodeBase64Safe(msg.imageBase64);
-
-                      return Align(
-                        alignment: isUser
-                            ? Alignment.centerLeft
-                            : Alignment.centerRight,
-                        child: Container(
-                          constraints: BoxConstraints(
-                            maxWidth: MediaQuery.of(context).size.width * 0.84,
-                          ),
-                          margin: const EdgeInsets.symmetric(vertical: 6),
-                          padding: const EdgeInsets.all(13),
-                          decoration: BoxDecoration(
-                            gradient: isUser
-                                ? const LinearGradient(
-                                    colors: [
-                                      Color(0xFF0284C7),
-                                      Color(0xFF0369A1),
-                                    ],
-                                  )
-                                : null,
-                            color: isUser
-                                ? null
-                                : Colors.white.withOpacity(0.08),
-                            borderRadius: BorderRadius.circular(18),
-                            border: Border.all(
-                              color: isUser
-                                  ? const Color(0xFF38BDF8).withOpacity(0.4)
-                                  : Colors.white.withOpacity(0.1),
-                            ),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              if (msg.text.isNotEmpty)
-                                SelectableText(
-                                  msg.text,
-                                  style: const TextStyle(
-                                    fontSize: 14.5,
-                                    height: 1.45,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              if (imgBytes != null) ...[
-                                const SizedBox(height: 8),
-                                ClipRRect(
-                                  borderRadius: BorderRadius.circular(12),
-                                  child: Image.memory(
-                                    imgBytes,
-                                    fit: BoxFit.cover,
-                                  ),
-                                ),
-                              ],
-                              if (!isUser)
-                                Row(
-                                  mainAxisAlignment: MainAxisAlignment.end,
-                                  children: [
-                                    IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      tooltip: 'نسخ النص',
-                                      onPressed: () {
-                                        Clipboard.setData(
-                                          ClipboardData(text: msg.text),
-                                        );
-                                        _showSnack('تم نسخ الرد');
-                                      },
-                                      icon: const Icon(
-                                        Icons.copy_rounded,
-                                        size: 17,
-                                        color: Color(0xFF94A3B8),
-                                      ),
-                                    ),
-                                    IconButton(
-                                      visualDensity: VisualDensity.compact,
-                                      tooltip: 'قراءة صوتية',
-                                      onPressed: () => _speakText(msg.text),
-                                      icon: Icon(
-                                        _isSpeaking
-                                            ? Icons.stop_circle_outlined
-                                            : Icons.volume_up_outlined,
-                                        size: 19,
-                                        color: const Color(0xFF00E5FF),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                            ],
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                if (_pendingImageBase64 != null)
-                  Container(
-                    margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: Image.memory(
-                            base64Decode(_pendingImageBase64!),
-                            width: 48,
-                            height: 48,
-                            fit: BoxFit.cover,
-                          ),
-                        ),
-                        const SizedBox(width: 10),
-                        const Expanded(
-                          child: Text(
-                            'صورة مرفقة جاهزة للإرسال',
-                            style: TextStyle(fontSize: 12),
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.close),
-                          onPressed: () =>
-                              setState(() => _pendingImageBase64 = null),
-                        ),
-                      ],
-                    ),
-                  ),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF091224).withOpacity(0.95),
-                    border: Border(
-                      top: BorderSide(color: Colors.white.withOpacity(0.08)),
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      IconButton(
-                        tooltip: 'إرفاق صورة لتحليلها',
-                        onPressed: () => _pickImage(ImageSource.gallery),
-                        icon: const Icon(
-                          Icons.add_photo_alternate_outlined,
-                          color: Color(0xFF38BDF8),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: _imageGenMode
-                            ? 'وضع رسم الصور مفعّل'
-                            : 'تفعيل رسم الصور',
-                        onPressed: () {
-                          setState(() {
-                            _imageGenMode = !_imageGenMode;
-                            if (_imageGenMode) _pendingImageBase64 = null;
-                          });
-                        },
-                        icon: Icon(
-                          Icons.palette_outlined,
-                          color: _imageGenMode
-                              ? const Color(0xFF00E5FF)
-                              : const Color(0xFF94A3B8),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'تحدث صوتياً',
-                        onPressed: _toggleListening,
-                        icon: Icon(
-                          _isListening ? Icons.mic_off : Icons.mic_none_rounded,
-                          color: _isListening
-                              ? Colors.redAccent
-                              : const Color(0xFF94A3B8),
-                        ),
-                      ),
-                      Expanded(
-                        child: TextField(
-                          controller: _promptController,
-                          minLines: 1,
-                          maxLines: 4,
-                          decoration: InputDecoration(
-                            hintText: _imageGenMode
-                                ? 'اكتب وصف الصورة التي تريد رسمها...'
-                                : 'اسأل البراء أو اكتب بأي لهجة...',
-                            filled: true,
-                            fillColor: Colors.white.withOpacity(0.07),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(22),
-                              borderSide: BorderSide.none,
-                            ),
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                          ),
-                          onSubmitted: (_) => _sendMessage(),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                      Container(
-                        decoration: const BoxDecoration(
-                          shape: BoxShape.circle,
-                          gradient: LinearGradient(
-                            colors: [Color(0xFF00E5FF), Color(0xFF0284C7)],
-                          ),
-                        ),
-                        child: IconButton(
-                          tooltip: 'إرسال',
-                          onPressed: _isLoading ? null : () => _sendMessage(),
-                          icon: const Icon(
-                            Icons.send_rounded,
-                            color: Color(0xFF050A14),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
+                            )            
